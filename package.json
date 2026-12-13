@@ -1,0 +1,13 @@
+{
+  "name": "blackjack-blitz",
+  "version": "1.0.0",
+  "description": "Blackjack Blitz, a p5.js game for CS101",
+  "private": true,
+  "scripts": {
+    "test": "node tests/rulecheck.js && node tests/contrast.js",
+    "test:page": "node tests/drive.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.49.0"
+  }
+}

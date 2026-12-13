@@ -1,18 +1,67 @@
 <!DOCTYPE html>
-<html lang="en"><head>
-    <script src="./libraries/p5.js"></script>
-    <script src="./libraries/p5.sound.min.js"></script>
-    
-    
-    
-    <link rel="stylesheet" type="text/css" href="style.css">
-    <meta charset="utf-8">
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#15171E">
+<title>Blackjack Blitz — CS101</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Raleway:wght@400;500;600&display=swap" rel="stylesheet">
+<!-- p5.js 2.4.0, kept in the repo so the page works offline -->
+<script src="./libraries/p5.js"></script>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
 
-  </head>
-  <body>
-    <main>
-    </main>
-    <script src="sketch.js"></script>
-  
+<h1>Blackjack Blitz</h1>
+<p class="lede">
+  Four lanes. Fill one to exactly 21 to score and clear it. Go over and it breaks.
+  Any 21 repairs every broken lane at once.
+</p>
 
-</body></html>
+<main id="board" tabindex="0"
+      aria-label="Game board. Up and down arrows choose a lane, Enter plays your card into it.">
+</main>
+
+<div class="controls">
+  <button id="btn-hold" type="button">Swap with HOLD <span aria-hidden="true">(B)</span></button>
+  <button id="btn-undo" type="button">Undo <span aria-hidden="true">(U)</span></button>
+  <button id="btn-rules" type="button">Rules <span aria-hidden="true">(R)</span></button>
+  <button id="btn-new" type="button">New game <span aria-hidden="true">(N)</span></button>
+</div>
+
+<p id="status" role="status" aria-live="polite"></p>
+<p id="board-text" class="sr-only" aria-live="polite"></p>
+
+<dialog id="rules">
+  <h2>How to play</h2>
+  <dl>
+    <dt>Lanes</dt>
+    <dd>A lane totals like blackjack. An Ace is 11 or 1, and J, Q and K are 10.
+        Hit exactly 21 and the lane scores and clears. Go over 21 and the lane breaks
+        and locks. Any 21 repairs every broken lane at once. If all four break, the game ends.</dd>
+    <dt>Five cards</dt>
+    <dd>A fifth card always clears the lane: 21 is a Charlie, under 21 is a Little Charlie.
+        Either also repairs every broken lane and moves the 21 meter.</dd>
+    <dt>Scoring</dt>
+    <dd>Blackjack (an Ace and a ten in two cards) 300, any other 21 is 250,
+        Charlie 200, Little Charlie 150. Multiply by the lane's own multiplier and by the
+        streak. A gold card played last doubles it. Breaking a lane resets that lane and the streak.</dd>
+    <dt>The 21 meter</dt>
+    <dd>Fills by one for every lane you score. Ten fills it and earns a bonus deck of
+        52 cards plus another undo.</dd>
+    <dt>Keyboard</dt>
+    <dd>Up and down choose a lane. Enter or Space plays the card in your hand into it.
+        B swaps that card with HOLD. U undoes your last move. R opens these rules.
+        N starts a new game.</dd>
+    <dt>Mouse</dt>
+    <dd>Click a lane to play into it. Click the HOLD slot to swap.</dd>
+  </dl>
+  <button id="btn-close" type="button" autofocus>Close</button>
+</dialog>
+
+<script src="sketch.js"></script>
+</body>
+</html>
