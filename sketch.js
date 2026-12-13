@@ -49,6 +49,8 @@ let message;           // the last thing that happened, drawn on the board
 let stats;             // the score breakdown, rolled back by undo with everything else
 let undosUsed;         // not rolled back: it counts what the player spent
 let ui = null;         // the page controls, found once in setup
+let lastHoldTap = 0;   // when HOLD was last tapped, for the double tap
+const DOUBLE_TAP_MS = 400;
 
 // ---------------------------------------------------------------- layout
 // Everything the sketch draws is measured from the width it is given, so the
@@ -57,6 +59,7 @@ let ui = null;         // the page controls, found once in setup
 
 let CW, CH, compact, roomy;
 let cardW, cardH, gap, gutter, pad, slotX0, totalX, multX, wordX, numberX, caretX;
+let deckX, handX, holdX;
 let headerH, rowH, rowTop, trayY, meterY, statY, caretH;
 let sRank, sSuit, sTotal, sLabel, sHead, sWord;
 
@@ -91,6 +94,10 @@ function computeLayout(availableWidth) {
   rowH = cardH + (compact ? 9 : 14);
   rowTop = [];
   for (let i = 0; i < LANES; i++) rowTop.push(headerH + i * rowH);
+
+  deckX = pad;                      // the tray: deck, the card in hand, HOLD
+  handX = deckX + cardW + gap;
+  holdX = deckX + 2 * (cardW + gap);
 
   trayY = headerH + LANES * rowH + (compact ? 16 : 20);
   if (compact) {
@@ -543,6 +550,13 @@ async function setup() {
   });
   ui.clearScores.addEventListener("click", askToClear);
 
+  // A seam for tests: the geometry they must click, straight from the layout,
+  // so a test never re-derives it and drifts from what is drawn.
+  window.blitzLayout = () => ({
+    CW, CH, compact, roomy, pad, cardW, cardH, gap,
+    deckX, handX, holdX, trayY, rowTop, rowH
+  });
+
   newGame();
   renderScoreboard();
   announce("New game. Lane 1 selected.");
@@ -592,9 +606,17 @@ function mousePressed() {
       return false;
     }
   }
-  const holdX = slotX0 + 2 * (cardW + gap);
+  // HOLD takes a double click or double tap, not a single one, so brushing it
+  // on the way to the deck cannot cost you the card in your hand. Timed here
+  // rather than through doubleClicked(), which is unreliable under touch.
   if (mouseY >= trayY && mouseY <= trayY + cardH && mouseX >= holdX && mouseX <= holdX + cardW) {
-    doMove("hold");
+    const now = Date.now();
+    if (now - lastHoldTap < DOUBLE_TAP_MS) {
+      doMove("hold");
+      lastHoldTap = 0;            // a third tap starts a fresh pair
+    } else {
+      lastHoldTap = now;
+    }
     return false;
   }
   return true;
@@ -735,10 +757,6 @@ function drawCard(card, x, y) {
 }
 
 function drawTray() {
-  const deckX = pad;
-  const handX = deckX + cardW + gap;
-  const holdX = deckX + 2 * (cardW + gap);
-
   noStroke();
   fill(MUTED);
   textAlign(LEFT, BOTTOM);

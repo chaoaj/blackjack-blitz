@@ -106,6 +106,55 @@ const server = http.createServer((req, res) => {
   const holdAfter = (await read()).match(/HOLD ([^.]*)\./)[1];
   ok('B stashes the card in hand (' + handBefore + ' -> HOLD ' + holdAfter + ')', holdAfter === handBefore);
 
+  // --- clicking the HOLD slot swaps, and a double click swaps only once ---
+  await page.locator('#btn-new').click();
+  const L = await page.evaluate(() => window.blitzLayout());
+  const cbox = await page.locator('canvas').boundingBox();
+  // 15% in from HOLD's left edge: exactly the strip that used to be dead
+  const hx = cbox.x + 2 + L.holdX + L.cardW * 0.15;
+  const hy = cbox.y + 2 + L.trayY + L.cardH / 2;
+  const handOf = t => (t.match(/In hand ([^.]*)\./) || ['', ''])[1];
+  const holdOf = t => (t.match(/HOLD ([^.]*)\./) || ['', ''])[1];
+
+  const t0 = await read();
+  ok('HOLD starts empty on a new game', holdOf(t0) === 'empty');
+
+  // one click must NOT swap: a single tap is too easy to hit by accident
+  await page.mouse.click(hx, hy);
+  await page.waitForTimeout(500);
+  ok('a single click on HOLD does nothing', (await read()) === t0);
+
+  // a double click on HOLD's left edge - the strip that used to be dead - swaps once
+  await page.mouse.dblclick(hx, hy);
+  const t1 = await read();
+  ok(`a double click stashes the card (${handOf(t0)} -> HOLD ${holdOf(t1)})`, holdOf(t1) === handOf(t0));
+  ok('and a fresh card comes to hand', handOf(t1) !== 'nothing' && handOf(t1) !== handOf(t0));
+
+  // both slots full now, so the next swap is a clean exchange and easy to count
+  await page.waitForTimeout(500);
+  await page.mouse.dblclick(hx, hy);
+  const t2 = await read();
+  ok(`a second double click swaps exactly once (hand ${handOf(t1)}/HOLD ${holdOf(t1)} -> hand ${handOf(t2)}/HOLD ${holdOf(t2)})`,
+     handOf(t2) === holdOf(t1) && holdOf(t2) === handOf(t1));
+
+  // two slow clicks are two singles, so still nothing
+  await page.waitForTimeout(500);
+  await page.mouse.click(hx, hy);
+  await page.waitForTimeout(600);
+  await page.mouse.click(hx, hy);
+  await page.waitForTimeout(200);
+  ok('two slow clicks are not a double click', (await read()) === t2);
+
+  // the felt beside HOLD is not a hit box
+  await page.waitForTimeout(500);
+  await page.mouse.dblclick(cbox.x + 2 + L.holdX + L.cardW + 14, hy);
+  ok('the felt beside HOLD does nothing', (await read()) === t2);
+
+  // and the B key still works, for anyone who would rather not aim
+  await page.locator('#board').focus();
+  await page.keyboard.press('b');
+  ok('B still swaps', (await read()) !== t2);
+
   // --- undo ---
   await page.keyboard.press('Enter');
   const playedBefore = (await read()).match(/Score (\d+)/)[1];
@@ -269,7 +318,9 @@ const server = http.createServer((req, res) => {
     ok(name + ': no horizontal scrolling (' + m.scrollW + ' vs ' + m.innerW + ')', m.scrollW <= m.innerW + 1);
     ok(name + ': canvas is not CSS-scaled (1:1)', Math.abs(m.css - m.cw - 4) <= 1);
     ok(name + ': canvas never exceeds the 900 cap', m.cw <= 900);
-    ok(name + ': ' + (wantCompact ? 'compact' : 'wide') + ' layout', wantCompact ? m.cw < 700 : m.cw >= 700);
+    const lay = await page.evaluate(() => window.blitzLayout());
+    ok(name + ': ' + (wantCompact ? 'compact' : 'wide') + ' layout', lay.compact === wantCompact);
+    ok(name + ': the tray fits', lay.holdX + lay.cardW <= lay.CW);
     // it must still be playable at this size, from a fresh game
     await page.locator('#btn-new').click();
     await page.locator('#board').focus();

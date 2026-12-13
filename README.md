@@ -51,7 +51,7 @@ Ten scores fill the 21 meter and earn a bonus deck plus another undo.
 | U | take back your last move |
 | C | scoreboard |
 | R / N | rules / new game |
-| Mouse or touch | tap a lane to play into it, tap HOLD to swap |
+| Mouse or touch | tap a lane to play into it, **double-tap HOLD** to swap |
 
 ## The files
 

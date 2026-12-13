@@ -314,7 +314,7 @@ check('a bust pays nothing', play(scenario(h => setLane(h, 0, [10, 10])), 0, 13)
   let narrowest = null, widest = null;
   for (let w = 300; w <= 1200; w += 4) {
     H.ev(`computeLayout(${w})`);
-    const L = H.ev('({CW,CH,compact,roomy,cardW,cardH,gap,gutter,pad,slotX0,totalX,multX,wordX,numberX,caretX,caretH,headerH,rowH,rowTop,trayY,meterY,statY,sRank,sSuit,sTotal,sLabel,sHead,sWord})');
+    const L = H.ev('({CW,CH,compact,roomy,cardW,cardH,gap,gutter,pad,slotX0,totalX,multX,wordX,numberX,caretX,caretH,deckX,handX,holdX,headerH,rowH,rowTop,trayY,meterY,statY,sRank,sSuit,sTotal,sLabel,sHead,sWord})');
     if (!narrowest) narrowest = L;
     widest = L;
     const lastSlotRight = L.slotX0 + 5 * L.cardW + 4 * L.gap;
@@ -331,8 +331,12 @@ check('a bust pays nothing', play(scenario(h => setLane(h, 0, [10, 10])), 0, 13)
     if (L.rowTop[3] + L.rowH > L.trayY) note(`width ${w}: the last lane overlaps the tray`);
     if (L.trayY + L.cardH > L.CH) note(`width ${w}: the tray reaches past the canvas`);
     if (L.compact && L.statY + 20 > L.CH) note(`width ${w}: the stat line is off the canvas`);
-    // the three tray cards must fit side by side
-    const trayRight = (L.slotX0 - L.gutter) + 3 * L.cardW + 2 * L.gap;
+    // the three tray cards must fit side by side, and the HOLD hit box has to
+    // BE the drawn HOLD card: these drifted apart once and the slot went dead
+    if (L.deckX !== L.pad) note(`width ${w}: the deck is not at the padding`);
+    if (L.handX !== L.deckX + L.cardW + L.gap) note(`width ${w}: the hand card is misplaced`);
+    if (L.holdX !== L.deckX + 2 * (L.cardW + L.gap)) note(`width ${w}: HOLD is misplaced`);
+    const trayRight = L.holdX + L.cardW;
     if (trayRight > L.CW) note(`width ${w}: deck, hand and HOLD reach ${trayRight} of ${L.CW}`);
     // text never shrinks below something readable
     for (const [k, v] of Object.entries(L)) {
