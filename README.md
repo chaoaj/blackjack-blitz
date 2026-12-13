@@ -13,6 +13,7 @@ A p5.js port of the MakeCode Arcade version built for CS101.
 | Theme | dark, on a green felt field |
 | Layout | responsive: one canvas, three tiers, phone through desktop |
 | Input | keyboard, mouse and touch |
+| Scores | kept in the browser, saved to and loaded from JSON files |
 | Accessibility | WCAG 2.2 AA: every text pair ≥ 4.5:1, every boundary ≥ 3:1, full board mirrored into live regions |
 | Tests | rules, contrast and a real-browser drive, all green |
 
@@ -48,6 +49,7 @@ Ten scores fill the 21 meter and earn a bonus deck plus another undo.
 | 1 – 4 | play straight into that lane |
 | B | swap that card with the HOLD slot |
 | U | take back your last move |
+| C | scoreboard |
 | R / N | rules / new game |
 | Mouse or touch | tap a lane to play into it, tap HOLD to swap |
 
@@ -57,9 +59,39 @@ Ten scores fill the 21 meter and earn a bonus deck plus another undo.
 |---|---|
 | `index.html` | heading, canvas container, control buttons, live regions, rules dialog |
 | `style.css` | the dark page around the canvas |
-| `sketch.js` | the whole game: rules, layout, drawing, input |
+| `sketch.js` | the game: rules, layout, drawing, input, and the scoreboard view |
+| `scores.js` | saved games: the browser store, the JSON file format, the summary |
 | `libraries/p5.js` | p5.js 2.4.0 |
 | `tests/` | see below |
+
+## Scoreboard and saved games
+
+Finishing a game saves it. Scores live in this browser (`localStorage`, with an
+in-memory fallback for private mode), and **Save scores to file** writes them all
+to JSON so they can be kept or carried to another machine. **Load scores from
+file** merges a file back in: new games are added, games already saved are
+skipped by id, and unreadable entries are counted and dropped. That means the
+same file can be loaded, added to and re-saved over and over.
+
+Each finished game records:
+
+| | |
+|---|---|
+| `score`, `date`, `player` | who, when, how much |
+| `cardsPlayed` | cards used |
+| `decks`, `bonusDecks` | decks used in all, and how many were earned from the 21 meter |
+| `clears`, `points` | the breakdown: how many of each of blackjack, 21, Charlie and Little Charlie, and the points each was worth |
+| `goldClears`, `goldBonus` | lanes finished on a gold card, and what the doubling added |
+| `lanesBroken`, `bestStreak`, `bestLaneMult`, `undosUsed` | how the game went |
+| `reason` | `lanes` if all four broke, `cards` if the deck ran out |
+
+The breakdown is live while you play and is **rolled back by undo** along with
+everything else, so it always adds up to the score on screen. `undosUsed` is the
+exception: it counts what you spent, so undo does not rewind it.
+
+Anything read back from a file goes through `normalizeGame`, which drops entries
+it cannot trust and clamps the rest, so a hand-edited or corrupt file cannot put
+nonsense on the board.
 
 ## A card is one number
 
@@ -112,13 +144,21 @@ npm run test:page  # drives the real page in headless Chromium
   and undo compared after **every move**, a targeted test per scoring rule, and
   **the layout checked at every width from 300 to 1200** — nothing off the
   canvas, no overlaps, no text under 10px.
+  It also covers the scoreboard: the breakdown adding up at the end of whole
+  random games, undo rolling it back, sorting and the player summary, the save
+  file's shape and contents, merging a file with duplicates and junk in it,
+  rejecting another game's file and malformed JSON, the trim at
+  `MAX_SAVED_GAMES`, and the memory fallback when `localStorage` is blocked.
 - **`tests/contrast.js`** checks every colour pair the sketch and the page draw.
 - **`tests/drive.js`** loads the page in Chromium: no JS errors, keyboard and
   mouse both play, the live regions update, Enter on a button does not play a
   card, focus returns from the dialog, and then the whole thing again at phone,
   tablet portrait, tablet landscape and desktop — canvas follows the container,
-  never CSS-scaled, no horizontal scrolling, still playable. Screenshots land in
-  `tests/`.
+  never CSS-scaled, no horizontal scrolling, still playable. It also plays a game
+  right through, checks it lands on the scoreboard, downloads the JSON file and
+  reads it back off disk, loads a file with a duplicate in it, confirms the
+  two-step clear, and reloads the page to prove the scores survived. Screenshots
+  land in `tests/`.
 
 ## Two notes worth keeping
 
@@ -126,6 +166,11 @@ npm run test:page  # drives the real page in headless Chromium
 `KeyboardEvent.key`: `UP_ARROW === "ArrowUp"`. `keyCode` is still the old
 number, so the 1.x habit of `keyCode === UP_ARROW` is never true and the
 keyboard silently does nothing. Compare against `key`.
+
+**p5 phones home unless you stop it.** p5 2.x fetches its friendly-error
+translation strings from a CDN at startup. Harmless, but it means the page is not
+actually offline-clean until you set `p5.disableFriendlyErrors = true`, which
+this sketch does on its first line.
 
 **A dark theme needs a different palette, not a darker one.** The course's
 stepped Hue stack colours are tuned for dark marks on a cream page; on a dark

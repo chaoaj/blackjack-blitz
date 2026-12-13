@@ -28,7 +28,8 @@
 <div class="controls">
   <button id="btn-hold" type="button">Swap with HOLD <span aria-hidden="true">(B)</span></button>
   <button id="btn-undo" type="button">Undo <span aria-hidden="true">(U)</span></button>
-  <button id="btn-rules" type="button">Rules <span aria-hidden="true">(R)</span></button>
+  <button id="btn-scores" type="button" aria-haspopup="dialog" aria-controls="scores-dialog">Scoreboard <span aria-hidden="true">(C)</span></button>
+  <button id="btn-rules" type="button" aria-haspopup="dialog" aria-controls="rules">Rules <span aria-hidden="true">(R)</span></button>
   <button id="btn-new" type="button">New game <span aria-hidden="true">(N)</span></button>
 </div>
 
@@ -56,13 +57,47 @@
     <dd>Up and down choose a lane. Enter or Space plays the card in your hand into it.
         <strong>1 to 4 play straight into that lane</strong>, which is quicker than walking
         the cursor. B swaps that card with HOLD. U undoes your last move. R opens these
-        rules. N starts a new game.</dd>
+        rules. C opens the scoreboard. N starts a new game.</dd>
     <dt>Mouse</dt>
     <dd>Click a lane to play into it. Click the HOLD slot to swap.</dd>
   </dl>
   <button id="btn-close" type="button" autofocus>Close</button>
 </dialog>
 
+<dialog id="scores-dialog" class="wide" aria-labelledby="scores-title">
+  <div class="dialog-head">
+    <h2 id="scores-title">Scoreboard</h2>
+    <button id="scores-close" type="button">Close</button>
+  </div>
+
+  <p class="field">
+    <label for="player-name">Player name</label>
+    <input id="player-name" type="text" maxlength="24" autocomplete="nickname" spellcheck="false">
+  </p>
+
+  <p id="player-summary"></p>
+
+  <div id="score-table" role="region" aria-label="Top scores table (scrolls sideways)" tabindex="0"></div>
+
+  <div class="controls">
+    <button id="export-scores" type="button">Save scores to file</button>
+    <button id="import-scores" type="button">Load scores from file</button>
+    <button id="clear-scores" type="button">Clear saved scores</button>
+  </div>
+  <input type="file" id="import-file" accept=".json,application/json" class="sr-only" tabindex="-1" aria-hidden="true">
+
+  <p id="file-status" class="file-status" role="status" aria-live="polite"></p>
+
+  <p class="small-note">
+    Scores are kept in this browser. <strong>Save scores to file</strong> writes a JSON
+    backup you can keep or move to another machine. <strong>Load scores from file</strong>
+    adds that file's games to the ones already here and skips any it already has, so the
+    same file can be loaded and re-saved over time. Each saved game keeps its score, the
+    cards played, how many decks were used and the full breakdown of how the lanes cleared.
+  </p>
+</dialog>
+
+<script src="scores.js"></script>
 <script src="sketch.js"></script>
 </body>
 </html>

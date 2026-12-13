@@ -2,12 +2,25 @@
 // independent implementation of Blackjack Blitz.
 const fs = require('fs'), vm = require('vm'), path = require('path');
 const SRC = path.join(__dirname, '..', 'sketch.js');
+const SCORES = path.join(__dirname, '..', 'scores.js');
 
-function load() {
-  const fake = { textContent: '', addEventListener() {}, showModal() {}, close() {}, focus() {}, open: false };
+function load(opts = {}) {
+  const captured = { saved: null, store: {} };
+  const fake = { textContent: '', addEventListener() {}, showModal() {}, close() {}, focus() {}, open: false,
+                 value: '', disabled: false, hidden: false, innerHTML: '', className: '', files: null };
   const sandbox = {
     console, Math,
-    document: { getElementById: () => fake, fonts: { ready: Promise.resolve(), check: () => true } },
+    captured,
+    p5: {},                      // the sketch turns p5's friendly errors off at load
+    saveJSON: (data, name) => { captured.saved = { data, name }; },
+    window: opts.noStorage ? undefined : {
+      localStorage: {
+        getItem: k => (k in captured.store ? captured.store[k] : null),
+        setItem: (k, v) => { captured.store[k] = String(v); }
+      }
+    },
+    document: { getElementById: () => fake, querySelector: () => null,
+                fonts: { ready: Promise.resolve(), check: () => true } },
     redraw() {}, noLoop() {}, createCanvas: () => ({ parent() {} }), describe() {}, textFont() {},
     background() {}, fill() {}, noFill() {}, stroke() {}, noStroke() {}, strokeWeight() {},
     rect() {}, line() {}, triangle() {}, text() {}, textAlign() {}, textSize() {},
@@ -16,8 +29,9 @@ function load() {
     mouseX: 0, mouseY: 0, key: '', keyCode: 0
   };
   const ctx = vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(SCORES, 'utf8'), ctx);
   vm.runInContext(fs.readFileSync(SRC, 'utf8'), ctx);
-  return { ev: (c) => vm.runInContext(c, ctx), ctx };
+  return { ev: (c) => vm.runInContext(c, ctx), ctx, captured };
 }
 
 // ---------- independent reference ----------
@@ -332,7 +346,185 @@ check('a bust pays nothing', play(scenario(h => setLane(h, 0, [10, 10])), 0, 13)
   console.log(`layout at 1200px   canvas ${widest.CW}x${widest.CH}, cards ${widest.cardW}x${widest.cardH}, wide`);
 }
 
-console.log(`cards played       ${moves}`);
+
+// ---------- the score breakdown ----------
+{
+  const H = scenario(h => setLane(h, 0, [1]));
+  play(H, 0, 13);                       // Ace + King = blackjack, 300
+  check('blackjack counted once', H.ev('stats.clears.blackjack'), 1);
+  check('blackjack points recorded', H.ev('stats.points.blackjack'), 300);
+  check('nothing else counted', H.ev('stats.clears.twentyOne + stats.clears.charlie + stats.clears.littleCharlie'), 0);
+  check('breakdown adds up to the score', H.ev('Object.values(stats.points).reduce((a, b) => a + b, 0)'), H.ev('score'));
+  H.ev('doMove("undo")');
+  check('undo rolls the breakdown back', H.ev('stats.clears.blackjack'), 0);
+  check('undo rolls the points back', H.ev('stats.points.blackjack'), 0);
+  check('undo does not rewind the undo count', H.ev('undosUsed'), 1);
+}
+{
+  const H = scenario(h => setLane(h, 0, [1]));
+  play(H, 0, 13 + 52);                  // the same hand, finished on a gold card
+  check('gold clear counted', H.ev('stats.goldClears'), 1);
+  check('gold bonus is the half that doubling added', H.ev('stats.goldBonus'), 300);
+  check('gold total', H.ev('score'), 600);
+}
+{
+  const H = scenario(h => setLane(h, 0, [10, 10]));
+  play(H, 0, 13);                       // 30, a bust
+  check('a broken lane is counted', H.ev('stats.lanesBroken'), 1);
+  check('a bust scores nothing anywhere', H.ev('Object.values(stats.points).reduce((a, b) => a + b, 0)'), 0);
+}
+// the breakdown must still add up at the end of a whole random game
+for (let t = 0; t < 40; t++) {
+  const H = load();
+  H.ev('newGame()');
+  for (let i = 0; i < 400 && H.ev('playing'); i++) {
+    H.ev(`cursor = ${Math.floor(Math.random() * 4)}`);
+    H.ev('doMove("play")');
+  }
+  const sum = H.ev('Object.values(stats.points).reduce((a, b) => a + b, 0)');
+  if (sum !== H.ev('score')) { note(`game ${t}: breakdown sums to ${sum}, score is ${H.ev('score')}`); break; }
+  if (H.ev('playing') === false) {
+    const saved = H.ev('savedGames.length');
+    if (saved !== 1) { note(`a finished game was not recorded (${saved} saved)`); break; }
+    const g = H.ev('savedGames[0]');
+    if (g.score !== H.ev('score')) note('the recorded score does not match the game');
+    if (g.cardsPlayed !== H.ev('cardsPlayed')) note('the recorded card count does not match');
+    if (g.decks !== 1 + H.ev('stats.bonusDecks')) note('the recorded deck count does not match');
+    if (g.reason !== 'lanes' && g.reason !== 'cards') note('the recorded reason is not one of the two');
+  }
+}
+
+// ---------- saved games, sorting and the summary ----------
+{
+  const H = load();
+  H.ev('newGame()');
+  const add = (player, score, cards) =>
+    H.ev(`playerName = ${JSON.stringify(player)}; recordGame({score: ${score}, cardsPlayed: ${cards}, decks: 1, clears: {blackjack: 1}, points: {blackjack: ${score}}})`);
+  add('Dude', 900, 30); add('Dude', 2400, 55); add('Other', 1500, 40); add('Dude', 300, 12);
+  check('four games saved', H.ev('savedGames.length'), 4);
+  const top = H.ev('topScores()');
+  check('top score first', top[0].score, 2400);
+  check('sorted downwards', top.map(g => g.score).join(','), '2400,1500,900,300');
+  check('topScores respects its limit', H.ev('topScores(2).length'), 2);
+  H.ev('playerName = "Dude"');
+  const summary = H.ev('playerSummaryText()');
+  if (!/3 games played/.test(summary)) note('summary game count: ' + summary);
+  if (!/best 2400/.test(summary)) note('summary best: ' + summary);
+  if (!/average 1200\.0/.test(summary)) note('summary average: ' + summary);
+  if (!/97 cards played in all/.test(summary)) note('summary card total: ' + summary);
+  H.ev('playerName = "Nobody"');
+  if (!/no saved games yet/.test(H.ev('playerSummaryText()'))) note('a new player should get the empty summary');
+  // the browser keeps them
+  const stored = JSON.parse(H.captured.store['blitz.scores.v1'] || '[]');
+  check('written to localStorage', stored.length, 4);
+  check('read back from localStorage', H.ev('loadSavedGames().length'), 4);
+}
+// with no localStorage at all the game must still run
+{
+  const H = load({ noStorage: true });
+  H.ev('newGame()');
+  H.ev('recordGame({score: 100, cardsPlayed: 5, decks: 1})');
+  check('memory fallback keeps the game', H.ev('savedGames.length'), 1);
+  check('memory fallback reads back', H.ev('loadSavedGames().length'), 1);
+}
+
+// ---------- normalizeGame is the gate on anything untrusted ----------
+{
+  const H = load();
+  const bad = ['null', 'undefined', '42', '"nope"', '{}', '{score: "x", date: "2026-01-01"}',
+               '{score: 10, date: "not a date"}', '{score: -5, date: "2026-01-01"}'];
+  for (const b of bad) if (H.ev(`normalizeGame(${b})`) !== null) note('normalizeGame accepted ' + b);
+  const g = H.ev('normalizeGame({score: 1234.6, date: "2026-01-02T03:04:05Z", player: "   A Very Long Player Name That Goes On   ", cardsPlayed: -3, decks: 0, bestStreak: 99, bestLaneMult: -1, reason: "nonsense", clears: {blackjack: "2", bogus: 5}, points: {blackjack: 600}})');
+  check('score rounded', g.score, 1235);
+  check('player trimmed to 24', g.player.length, 24);
+  check('negative card count clamped', g.cardsPlayed, 0);
+  check('deck count is at least 1', g.decks, 1);
+  check('streak clamped to 9', g.bestStreak, 9);
+  check('lane multiplier clamped up to 1', g.bestLaneMult, 1);
+  check('unknown reason falls back', g.reason, 'lanes');
+  check('clear counts coerced', g.clears.blackjack, 2);
+  check('missing kinds filled in', g.clears.littleCharlie, 0);
+  if ('bogus' in g.clears) note('normalizeGame kept an unknown clear kind');
+}
+// the oldest games are dropped once the store is full
+{
+  const H = load();
+  H.ev(`savedGames = []; for (let i = 0; i < MAX_SAVED_GAMES + 5; i++) savedGames.push(normalizeGame({score: i, date: new Date(2020, 0, 1, 0, i).toISOString()}));`);
+  const trimmed = H.ev('persistGames()');
+  check('trim count reported', trimmed, 5);
+  check('kept at the cap', H.ev('savedGames.length'), H.ev('MAX_SAVED_GAMES'));
+  check('the oldest went, not the newest', H.ev('savedGames[0].score'), 5);
+}
+
+
+// ---------- writing and reading the JSON file ----------
+(async () => {
+  {
+    const H = load();
+    const empty = H.ev('downloadScores()');
+    if (empty.ok) note('downloadScores claimed success with nothing saved');
+    H.ev('playerName = "Dude"; recordGame({score: 700, cardsPlayed: 22, decks: 2, bonusDecks: 1, goldClears: 1, goldBonus: 150, lanesBroken: 2, bestStreak: 3, bestLaneMult: 2, undosUsed: 1, reason: "cards", clears: {blackjack: 1, twentyOne: 2}, points: {blackjack: 300, twentyOne: 400}})');
+    const res = H.ev('downloadScores()');
+    if (!res.ok) note('downloadScores failed: ' + res.msg);
+    const w = H.captured.saved;
+    if (!w) { note('saveJSON was never called'); }
+    else {
+      check('file name', /^blackjack-blitz-scores-\d{4}-\d{2}-\d{2}\.json$/.test(w.name), true);
+      check('format tag', w.data.format, 'blackjack-blitz-scores');
+      check('version tag', w.data.version, 1);
+      check('game count', w.data.gameCount, 1);
+      const g = w.data.games[0];
+      check('the file keeps the score', g.score, 700);
+      check('the file keeps the cards used', g.cardsPlayed, 22);
+      check('the file keeps the extra decks', g.bonusDecks, 1);
+      check('the file keeps the breakdown', g.points.twentyOne, 400);
+      check('the file keeps the gold bonus', g.goldBonus, 150);
+      check('the file keeps how it ended', g.reason, 'cards');
+    }
+  }
+  // loading merges, skips what it already has, and refuses nonsense
+  {
+    const H = load();
+    H.ev('playerName = "Dude"; recordGame({score: 100, cardsPlayed: 4, decks: 1})');
+    const mine = H.ev('savedGames[0]');
+    const payload = {
+      format: 'blackjack-blitz-scores', version: 1, games: [
+        mine,                                                      // already here
+        { id: 'x1', score: 555, cardsPlayed: 20, decks: 1, date: '2026-05-05T10:00:00Z', player: 'Other' },
+        { score: 'rubbish' },                                      // unreadable
+        null                                                       // unreadable
+      ]
+    };
+    H.ev(`__file = { name: "in.json", text: async () => ${JSON.stringify(JSON.stringify(payload))} }`);
+    const r = await H.ev('loadScoresFile(__file)');
+    if (!r.ok) note('a good file was rejected: ' + r.msg);
+    if (!/Loaded 1 new game/.test(r.msg)) note('wrong added count: ' + r.msg);
+    if (!/1 already saved/.test(r.msg)) note('duplicate not reported: ' + r.msg);
+    if (!/2 unreadable/.test(r.msg)) note('invalid entries not reported: ' + r.msg);
+    check('one game added', H.ev('savedGames.length'), 2);
+
+    // a bare array of games is accepted too
+    H.ev(`__file2 = { name: "bare.json", text: async () => ${JSON.stringify(JSON.stringify([{ id: 'x2', score: 42, date: '2026-06-06T10:00:00Z' }]))} }`);
+    const r2 = await H.ev('loadScoresFile(__file2)');
+    if (!r2.ok) note('a bare array was rejected: ' + r2.msg);
+    check('bare array added', H.ev('savedGames.length'), 3);
+
+    // and the two ways a file can be wrong
+    H.ev(`__bad = { name: "junk.json", text: async () => "{not json" }`);
+    const r3 = await H.ev('loadScoresFile(__bad)');
+    if (r3.ok || !/isn't a valid JSON file/.test(r3.msg)) note('bad JSON not caught: ' + r3.msg);
+    H.ev(`__wrong = { name: "other.json", text: async () => ${JSON.stringify(JSON.stringify({ format: 'worder-scores', games: [] }))} }`);
+    const r4 = await H.ev('loadScoresFile(__wrong)');
+    if (r4.ok || !/doesn't look like a Blackjack Blitz scores file/.test(r4.msg)) note("another game's file not caught: " + r4.msg);
+    check('nothing was added by the bad files', H.ev('savedGames.length'), 3);
+
+    H.ev('clearAllScores()');
+    check('clearing empties the board', H.ev('savedGames.length'), 0);
+    check('clearing empties the browser too', H.ev('loadSavedGames().length'), 0);
+  }
+
+  console.log(`cards played       ${moves}`);
+
 console.log(`lanes scored       ${scores}`);
 console.log(`lanes broken       ${breaks}`);
 console.log(`bonus decks        ${bonuses}`);
@@ -340,5 +532,6 @@ console.log(`undos used         ${undosUsed}`);
 console.log(`hold swaps         ${holds}`);
 console.log(`games ended        ${ends}`);
 console.log(`most cards in lane ${maxLane}`);
-console.log(fails.length ? '\nFAILURES:\n' + fails.join('\n') : '\nAll checks passed.');
-process.exit(fails.length ? 1 : 0);
+  console.log(fails.length ? '\nFAILURES:\n' + fails.join('\n') : '\nAll checks passed.');
+  process.exit(fails.length ? 1 : 0);
+})();

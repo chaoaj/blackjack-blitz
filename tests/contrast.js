@@ -7,7 +7,7 @@ const C = {
   pageMuted: '#A8AEB8', accent: '#9DB9F2', warn: '#F2916B', good: '#7FD0A6',
   slot: '#7FA891', deckback: '#3E62B0', track: '#0E2B1E',
   white: '#FFFFFF', ink: '#1C1C22', red: '#B3261E', gold: '#E8B52B',
-  surface: '#23262F'
+  surface: '#23262F', mineRow: '#1C2430', rowLine: '#667A70'
 };
 const lin = v => (v /= 255) <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
 const lum = h => { const n = parseInt(h.slice(1), 16);
@@ -44,7 +44,19 @@ const pairs = [
   ['button and canvas borders', 'slot', 'page', EDGE],
   ['focus ring', 'warn', 'page', EDGE],
   ['dialog text', 'text', 'surface', TEXT],
-  ['dialog headings', 'accent', 'surface', TEXT]
+  ['dialog headings', 'accent', 'surface', TEXT],
+  // the scoreboard
+  ['scoreboard table headers', 'accent', 'surface', TEXT],
+  ['scoreboard cells', 'text', 'surface', TEXT],
+  ['scoreboard caption and notes', 'pageMuted', 'surface', TEXT],
+  ['cells in your own rows', 'text', 'mineRow', TEXT],
+  ['notes in your own rows', 'pageMuted', 'mineRow', TEXT],
+  ['row separators', 'rowLine', 'surface', EDGE],
+  ['the latest game outline', 'warn', 'surface', EDGE],
+  ['a good file message', 'good', 'surface', TEXT],
+  ['a bad file message', 'warn', 'surface', TEXT],
+  ['name field text', 'text', 'page', TEXT],
+  ['name field border', 'slot', 'surface', EDGE]
 ];
 let bad = 0;
 for (const [what, fg, bg, need] of pairs) {

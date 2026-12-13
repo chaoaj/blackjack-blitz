@@ -10,6 +10,7 @@
   --warn:   #F2916B;
   --edge:   #7FA891;   /* borders against the page */
   --surface:#23262F;   /* buttons and the dialog */
+  --good:   #7FD0A6;   /* a good outcome, matches the meter */
   color-scheme: dark;
 }
 
@@ -114,4 +115,54 @@ dd { margin: 0 0 0 1rem; }
   body { padding: .75rem .5rem 2rem; gap: .6rem; }
   .controls { gap: .4rem; }
   button { padding: .5rem .6rem; font-size: .9rem; }
+}
+
+/* ---------------------------------------------------------- the scoreboard */
+
+dialog.wide { max-width: 56rem; }
+
+.dialog-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.field { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.field label { font-weight: 500; }
+
+input[type="text"] {
+  font: inherit;
+  min-height: 44px;
+  padding: .4rem .6rem;
+  border: 2px solid var(--edge);
+  border-radius: 8px;
+  background: var(--page);
+  color: var(--text);
+}
+
+#score-table { overflow-x: auto; margin: .75rem 0; }
+
+table.scores { border-collapse: collapse; width: 100%; font-size: .9rem; }
+table.scores caption { text-align: left; color: var(--muted); padding-bottom: .4rem; }
+table.scores th, table.scores td {
+  text-align: left;
+  padding: .4rem .55rem;
+  border-bottom: 1px solid #667A70;
+  white-space: nowrap;
+}
+table.scores th { color: var(--accent); font-weight: 600; }
+table.scores td.num { text-align: right; font-variant-numeric: tabular-nums; }
+table.scores tr.mine td { background: #1C2430; }
+table.scores tr.latest td { outline: 2px solid var(--warn); outline-offset: -2px; }
+
+.small-note { color: var(--muted); font-size: .85rem; line-height: 1.45; }
+
+.file-status { min-height: 1.4rem; font-weight: 500; }
+.file-status.ok  { color: var(--good, #7FD0A6); }
+.file-status.bad { color: var(--warn); }
+
+@media (max-width: 520px) {
+  table.scores { font-size: .8rem; }
+  table.scores th, table.scores td { padding: .35rem .4rem; }
 }

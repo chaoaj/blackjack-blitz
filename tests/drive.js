@@ -155,6 +155,100 @@ const server = http.createServer((req, res) => {
   ok('playing from the board actually places cards', /total \d+/.test(await read()));
   await page.screenshot({ path: path.join(__dirname, 'blitz-p5.png'), fullPage: true });
 
+  // --- the scoreboard ---
+  await page.locator('#btn-new').click();
+  await page.locator('#btn-scores').click();
+  ok('the scoreboard opens', await page.locator('#scores-dialog').evaluate(d => d.open));
+  ok('it starts empty', /No games saved yet/.test(await page.locator('#score-table').textContent()));
+  ok('Save is disabled with nothing to save', await page.locator('#export-scores').isDisabled());
+  ok('Clear is hidden with nothing to clear', await page.locator('#clear-scores').isHidden());
+  await page.locator('#player-name').fill('Test Player');
+  await page.locator('#player-name').blur();
+  await page.locator('#scores-close').click();
+  ok('focus returns to the Scoreboard button',
+     await page.evaluate(() => document.activeElement && document.activeElement.id) === 'btn-scores');
+
+  // play one game right through
+  await page.locator('#board').focus();
+  let finished = false;
+  for (let i = 0; i < 400 && !finished; i++) {
+    await page.keyboard.press(String((i % 4) + 1));
+    finished = /Final score/.test(await said());
+  }
+  ok('a game can be played to the end from the keyboard', finished);
+  ok('finishing says it was saved, got: ' + (await said()).slice(-40), /Saved|personal best|first game/.test(await said()));
+
+  await page.keyboard.press('c');
+  ok('C opens the scoreboard', await page.locator('#scores-dialog').evaluate(d => d.open));
+  const tableText = await page.locator('#score-table').textContent();
+  ok('the finished game is on the board', /Test Player/.test(tableText));
+  ok('the summary counts it', /1 game played/.test(await page.locator('#player-summary').textContent()));
+  const headers = await page.locator('#score-table th').allTextContents();
+  for (const h of ['Score', 'Cards', 'Decks', 'Lanes cleared', 'Gold']) {
+    ok('the board has a ' + h + ' column', headers.some(t => t.includes(h)));
+  }
+  ok('every column header is a real th with a scope',
+     await page.locator('#score-table th').evaluateAll(ths => ths.every(t => t.getAttribute('scope') === 'col')));
+
+  // --- save to a JSON file and read it back ---
+  const dl = await Promise.all([page.waitForEvent('download'), page.locator('#export-scores').click()]);
+  const file = await dl[0].path();
+  const written = JSON.parse(fs.readFileSync(file, 'utf8'));
+  ok('the file names its format', written.format === 'blackjack-blitz-scores');
+  ok('the file is versioned', written.version === 1);
+  ok('the file holds one game', written.gameCount === 1 && written.games.length === 1);
+  const saved = written.games[0];
+  for (const field of ['score', 'cardsPlayed', 'decks', 'bonusDecks', 'clears', 'points', 'goldClears', 'reason']) {
+    ok('the saved game keeps ' + field, saved[field] !== undefined);
+  }
+  ok('the breakdown adds up to the saved score',
+     Object.values(saved.points).reduce((a, b) => a + b, 0) === saved.score);
+  ok('saving reports back, got: ' + await page.locator('#file-status').textContent(),
+     /Saved 1 game/.test(await page.locator('#file-status').textContent()));
+
+  // --- load a file back in: one new game, one already here ---
+  const merged = path.join(__dirname, 'tmp-scores.json');
+  const extra = JSON.parse(JSON.stringify(saved));
+  extra.id = 'from-a-file';
+  extra.score = saved.score + 5000;
+  extra.player = 'Someone Else';
+  fs.writeFileSync(merged, JSON.stringify({ format: 'blackjack-blitz-scores', version: 1, games: [saved, extra] }));
+  await page.locator('#import-file').setInputFiles(merged);
+  await page.waitForFunction(() => /Loaded/.test(document.getElementById('file-status').textContent), { timeout: 5000 });
+  const loadMsg = await page.locator('#file-status').textContent();
+  ok('loading adds the new game, got: ' + loadMsg, /Loaded 1 new game/.test(loadMsg));
+  ok('loading skips the one already saved', /1 already saved/.test(loadMsg));
+  ok('the loaded game is on the board now', /Someone Else/.test(await page.locator('#score-table').textContent()));
+  ok('the loaded game sorts to the top',
+     (await page.locator('#score-table tbody tr').first().textContent()).includes('Someone Else'));
+  fs.unlinkSync(merged);
+
+  await page.screenshot({ path: path.join(__dirname, 'shot-scoreboard.png') });
+
+  // --- clearing asks twice ---
+  await page.locator('#clear-scores').click();
+  ok('the first Clear only arms it', /again to confirm/.test(await page.locator('#file-status').textContent()));
+  ok('nothing was deleted yet', /Someone Else/.test(await page.locator('#score-table').textContent()));
+  await page.locator('#clear-scores').click();
+  ok('the second Clear empties the board', /No games saved yet/.test(await page.locator('#score-table').textContent()));
+  ok('clearing says so', /deleted/.test(await page.locator('#file-status').textContent()));
+  await page.locator('#scores-close').click();
+
+  // scores survive a reload, because they are in the browser
+  await page.locator('#btn-new').click();
+  await page.locator('#board').focus();
+  let replayed = false;
+  for (let i = 0; i < 400 && !replayed; i++) {
+    await page.keyboard.press(String((i % 4) + 1));
+    replayed = /Final score/.test(await said());
+  }
+  ok('a second game finishes too', replayed);
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById('board-text').textContent.length > 0, { timeout: 10000 });
+  await page.locator('#btn-scores').click();
+  ok('saved games survive a reload', /Test Player/.test(await page.locator('#score-table').textContent()));
+  await page.locator('#scores-close').click();
+
   // --- responsive: phone, tablet, desktop ---
   for (const [name, w, h, wantCompact] of [['phone', 390, 844, true],
                                            ['tablet-portrait', 820, 1180, false],

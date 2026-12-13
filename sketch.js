@@ -8,6 +8,10 @@
 //   rank 1 = Ace, 11 = Jack, 12 = Queen, 13 = King
 //   suit 1 = Spades, 2 = Hearts, 3 = Diamonds, 4 = Clubs
 
+// p5's friendly error system fetches its translation strings from a CDN at
+// startup. The page does not need it, and turning it off keeps everything local.
+p5.disableFriendlyErrors = true;
+
 // ---------------------------------------------------------------- palette
 // A dark felt table. Every text pair below clears 4.5:1 and every boundary
 // clears 3:1 against the surface it sits on, so the responsive text sizes
@@ -42,6 +46,9 @@ let deck, current, hold, cursor;
 let score, streak, meter, cardsPlayed, undosLeft, playing;
 let undo;              // one snapshot, or null
 let message;           // the last thing that happened, drawn on the board
+let stats;             // the score breakdown, rolled back by undo with everything else
+let undosUsed;         // not rolled back: it counts what the player spent
+let ui = null;         // the page controls, found once in setup
 
 // ---------------------------------------------------------------- layout
 // Everything the sketch draws is measured from the width it is given, so the
@@ -194,12 +201,22 @@ function scoreLane(lane, lastCard) {
   const size = laneSize[lane];
   let base = 150;
   let headline = "Little Charlie";
-  if (total === 21 && size === 2) { base = 300; headline = "Blackjack"; }
-  else if (total === 21 && size === 5) { base = 200; headline = "Charlie"; }
-  else if (total === 21) { base = 250; headline = "21"; }
+  let kind = "littleCharlie";
+  if (total === 21 && size === 2) { base = 300; headline = "Blackjack"; kind = "blackjack"; }
+  else if (total === 21 && size === 5) { base = 200; headline = "Charlie"; kind = "charlie"; }
+  else if (total === 21) { base = 250; headline = "21"; kind = "twentyOne"; }
 
   let gained = base * laneMult[lane] * streak;
-  if (isGold(lastCard)) { gained *= 2; headline += " on gold"; }
+  stats.bestLaneMult = Math.max(stats.bestLaneMult, laneMult[lane]);
+  stats.bestStreak = Math.max(stats.bestStreak, streak);
+  if (isGold(lastCard)) {
+    stats.goldClears++;
+    stats.goldBonus += gained;      // the doubling is worth the same again
+    gained *= 2;
+    headline += " on gold";
+  }
+  stats.clears[kind]++;
+  stats.points[kind] += gained;
 
   score += gained;
   laneMult[lane] = Math.min(9, laneMult[lane] + 1);
@@ -214,6 +231,7 @@ function scoreLane(lane, lastCard) {
     meter = 0;
     addDeck();
     undosLeft++;
+    stats.bonusDecks++;
     undo = null;          // the bonus locks the move in, so it cannot be claimed twice
     note += " The 21 meter is full: a bonus deck of 52 cards and one more undo.";
   }
@@ -221,6 +239,7 @@ function scoreLane(lane, lastCard) {
 }
 
 function breakLane(lane) {
+  stats.lanesBroken++;
   laneBroken[lane] = true;
   laneMult[lane] = 1;
   streak = 1;
@@ -235,6 +254,7 @@ function saveUndo() {
     laneBroken: laneBroken.slice(),
     laneMult: laneMult.slice(),
     score, streak, meter, cardsPlayed,
+    stats: copyStats(stats),
     card: current
   };
 }
@@ -249,6 +269,8 @@ function takeBackMove() {
   streak = undo.streak;
   meter = undo.meter;
   cardsPlayed = undo.cardsPlayed;
+  stats = copyStats(undo.stats);
+  undosUsed++;
   if (current > 0) deck.push(current);   // the card drawn after the move goes back
   current = undo.card;                   // and the played card returns to your hand
   undosLeft--;
@@ -283,6 +305,8 @@ function newGame() {
   meter = 0;
   cardsPlayed = 0;
   undosLeft = 1;
+  undosUsed = 0;
+  stats = freshStats();
   playing = true;
   undo = null;
   message = "Choose a lane and play your card.";
@@ -291,15 +315,39 @@ function newGame() {
 }
 
 function gameOverCheck() {
-  if (openLaneCount() === 0) {
-    playing = false;
-    return "All four lanes broke. Final score " + score + " from " + cardsPlayed + " cards.";
-  }
-  if (current < 1) {
-    playing = false;
-    return "Out of cards. Final score " + score + " from " + cardsPlayed + " cards.";
-  }
+  if (openLaneCount() === 0) return endGame("lanes", "All four lanes broke.");
+  if (current < 1) return endGame("cards", "Out of cards.");
   return "";
+}
+
+// Everything worth keeping about the game just finished.
+function finishedSummary(reason) {
+  return {
+    score, cardsPlayed, reason,
+    decks: 1 + stats.bonusDecks,
+    bonusDecks: stats.bonusDecks,
+    lanesBroken: stats.lanesBroken,
+    bestStreak: stats.bestStreak,
+    bestLaneMult: stats.bestLaneMult,
+    goldClears: stats.goldClears,
+    goldBonus: stats.goldBonus,
+    undosUsed,
+    clears: stats.clears,
+    points: stats.points
+  };
+}
+
+function endGame(reason, lead) {
+  playing = false;
+  const result = recordGame(finishedSummary(reason));
+  let said = lead + " Final score " + score + " from " + cardsPlayed + " cards.";
+  if (result.saved) {
+    said += result.firstGame ? " Saved as your first game."
+      : result.personalBest ? " A new personal best, beating " + result.previousBest + ". Saved."
+      : " Saved to the scoreboard.";
+  }
+  renderScoreboard();
+  return said;
 }
 
 // ---------------------------------------------------------------- moves
@@ -370,6 +418,71 @@ function boardSummary() {
   return parts.join(". ") + ".";
 }
 
+// ---------------------------------------------------------------- scoreboard
+
+function openScores() {
+  disarmClear();
+  setFileStatus("", true);
+  renderScoreboard();
+  ui.scoresDialog.showModal();
+}
+
+function setFileStatus(msg, ok) {
+  ui.fileStatus.textContent = msg;
+  ui.fileStatus.className = "file-status " + (msg ? (ok ? "ok" : "bad") : "");
+}
+
+let clearArmed = false;
+function askToClear() {
+  if (!clearArmed) {
+    clearArmed = true;
+    ui.clearScores.textContent = "Tap again to delete every score";
+    setFileStatus("Press \u201cClear saved scores\u201d again to confirm. This cannot be undone.", false);
+    return;
+  }
+  clearAllScores();
+  disarmClear();
+  renderScoreboard();
+  setFileStatus("All saved scores were deleted.", true);
+  document.getElementById("scores-close").focus();   // Save is disabled now, do not strand focus
+}
+function disarmClear() {
+  clearArmed = false;
+  if (ui && ui.clearScores) ui.clearScores.textContent = "Clear saved scores";
+}
+
+function renderScoreboard() {
+  if (!ui || !ui.playerSummary) return;
+  ui.playerSummary.textContent = playerSummaryText();
+  ui.exportScores.disabled = !savedGames.length;
+  ui.clearScores.hidden = !savedGames.length;
+  if (!savedGames.length) {
+    ui.scoreTable.innerHTML = "<p class=\"small-note\">No games saved yet.</p>";
+    return;
+  }
+  const top = topScores();
+  let html = `<table class="scores"><caption>Top ${top.length} on this device</caption><thead><tr>
+    <th scope="col">#</th><th scope="col">Player</th><th scope="col">Score</th>
+    <th scope="col">Cards</th><th scope="col">Decks</th><th scope="col">Lanes cleared</th>
+    <th scope="col">Gold</th><th scope="col">Best &times;</th><th scope="col">Date</th>
+    </tr></thead><tbody>`;
+  top.forEach((g, i) => {
+    const mine = sameName(g.player, playerName);
+    const cls = [mine ? "mine" : "", g.id === latestGameId ? "latest" : ""].join(" ").trim();
+    html += `<tr${cls ? ` class="${cls}"` : ""}>
+      <td class="num">${i + 1}${g.id === latestGameId ? '<span class="sr-only"> (this game)</span>' : ""}</td>
+      <td>${escapeHTML(g.player)}${mine ? ' <span class="small-note">(you)</span>' : ""}</td>
+      <td class="num"><strong>${g.score}</strong></td>
+      <td class="num">${g.cardsPlayed}</td>
+      <td class="num">${g.decks}${g.bonusDecks ? ' <span class="small-note">(+' + g.bonusDecks + ")</span>" : ""}</td>
+      <td>${escapeHTML(breakdownText(g))}</td>
+      <td class="num">${g.goldClears ? g.goldClears + " (+" + g.goldBonus + ")" : "\u2013"}</td>
+      <td class="num">${g.bestStreak}/${g.bestLaneMult}</td>
+      <td>${formatDate(g.date)}</td></tr>`;
+  });
+  ui.scoreTable.innerHTML = html + "</tbody></table>";
+}
+
 // ---------------------------------------------------------------- p5 setup
 
 async function setup() {
@@ -387,16 +500,51 @@ async function setup() {
            "the bottom. Fill a lane to exactly 21 to score it. The full state of " +
            "the board is also written out in text below the canvas.");
 
-  document.getElementById("btn-hold").addEventListener("click", () => doMove("hold"));
-  document.getElementById("btn-undo").addEventListener("click", () => doMove("undo"));
-  document.getElementById("btn-new").addEventListener("click", () => { newGame(); announce("New game."); redraw(); });
-  document.getElementById("btn-rules").addEventListener("click", () => document.getElementById("rules").showModal());
-  document.getElementById("btn-close").addEventListener("click", () => {
-    document.getElementById("rules").close();
-    document.getElementById("btn-rules").focus();
+  const el = (id) => document.getElementById(id);
+  ui = {
+    rulesDialog: el("rules"), rulesBtn: el("btn-rules"),
+    scoresBtn: el("btn-scores"), scoresDialog: el("scores-dialog"),
+    playerName: el("player-name"), playerSummary: el("player-summary"),
+    scoreTable: el("score-table"), exportScores: el("export-scores"),
+    importScores: el("import-scores"), importFile: el("import-file"),
+    clearScores: el("clear-scores"), fileStatus: el("file-status")
+  };
+
+  el("btn-hold").addEventListener("click", () => doMove("hold"));
+  el("btn-undo").addEventListener("click", () => doMove("undo"));
+  el("btn-new").addEventListener("click", () => { newGame(); announce("New game."); redraw(); });
+  ui.rulesBtn.addEventListener("click", () => ui.rulesDialog.showModal());
+  el("btn-close").addEventListener("click", () => { ui.rulesDialog.close(); ui.rulesBtn.focus(); });
+
+  // the scoreboard, its player name and its two file buttons
+  savedGames = loadSavedGames();
+  playerName = storageGet(NAME_KEY) || "Player 1";
+  ui.playerName.value = playerName;
+  ui.playerName.addEventListener("change", () => {
+    playerName = ui.playerName.value.trim().slice(0, 24) || "Player 1";
+    ui.playerName.value = playerName;
+    storageSet(NAME_KEY, playerName);
+    renderScoreboard();
   });
+  ui.scoresBtn.addEventListener("click", openScores);
+  el("scores-close").addEventListener("click", () => { ui.scoresDialog.close(); ui.scoresBtn.focus(); });
+  ui.exportScores.addEventListener("click", () => {
+    const r = downloadScores();
+    setFileStatus(r.msg, r.ok);
+  });
+  ui.importScores.addEventListener("click", () => ui.importFile.click());
+  ui.importFile.addEventListener("change", async () => {
+    const file = ui.importFile.files && ui.importFile.files[0];
+    if (!file) return;
+    const r = await loadScoresFile(file);
+    ui.importFile.value = "";          // so the same file can be picked again
+    setFileStatus(r.msg, r.ok);
+    renderScoreboard();
+  });
+  ui.clearScores.addEventListener("click", askToClear);
 
   newGame();
+  renderScoreboard();
   announce("New game. Lane 1 selected.");
   noLoop();          // the board only changes on a move, so it is drawn on demand
 }
@@ -408,7 +556,7 @@ function windowResized() {
 }
 
 function keyPressed() {
-  if (document.getElementById("rules").open) return;
+  if (document.querySelector("dialog[open]")) return;
   // A button with focus handles its own Enter and Space. Without this, Enter on
   // the Undo button would undo AND play a card.
   const focused = document.activeElement;
@@ -429,7 +577,8 @@ function keyPressed() {
   if (key === "b" || key === "B") { doMove("hold"); return false; }
   if (key === "u" || key === "U") { doMove("undo"); return false; }
   if (key === "n" || key === "N") { newGame(); announce("New game."); redraw(); return false; }
-  if (key === "r" || key === "R") { document.getElementById("rules").showModal(); return false; }
+  if (key === "r" || key === "R") { ui.rulesDialog.showModal(); return false; }
+  if (key === "c" || key === "C") { openScores(); return false; }
   return true;
 }
 
