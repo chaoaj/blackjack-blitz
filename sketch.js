@@ -8,8 +8,12 @@
 //   rank 1 = Ace, 11 = Jack, 12 = Queen, 13 = King
 //   suit 1 = Spades, 2 = Hearts, 3 = Diamonds, 4 = Clubs
 
-// p5's friendly error system fetches its translation strings from a CDN at
-// startup. The page does not need it, and turning it off keeps everything local.
+// Skip p5's friendly-error checks; this sketch does not need them.
+// This does NOT stop p5 2.4.0 fetching its translation strings. That happens
+// while p5 itself loads, before any sketch code runs, and is not gated by this
+// flag: p5 tries ./<navigator.language>.json beside the page first and only
+// then a CDN, so offline it fails once, harmlessly. Dropping an en-US.json next
+// to index.html would silence it for most browsers.
 p5.disableFriendlyErrors = true;
 
 // ---------------------------------------------------------------- palette
@@ -425,6 +429,19 @@ function boardSummary() {
   return parts.join(". ") + ".";
 }
 
+// A new game asks who is playing first. Focus lands in the name field, and
+// Enter there hands the keyboard back to the board.
+function startNewGame() {
+  newGame();
+  renderScoreboard();
+  announce("New game. Type a player name, or press Enter to start playing.");
+  redraw();
+  if (ui && ui.playerName) {
+    ui.playerName.focus({ preventScroll: true });
+    ui.playerName.select();
+  }
+}
+
 // ---------------------------------------------------------------- scoreboard
 
 function openScores() {
@@ -519,7 +536,7 @@ async function setup() {
 
   el("btn-hold").addEventListener("click", () => doMove("hold"));
   el("btn-undo").addEventListener("click", () => doMove("undo"));
-  el("btn-new").addEventListener("click", () => { newGame(); announce("New game."); redraw(); });
+  el("btn-new").addEventListener("click", startNewGame);
   ui.rulesBtn.addEventListener("click", () => ui.rulesDialog.showModal());
   el("btn-close").addEventListener("click", () => { ui.rulesDialog.close(); ui.rulesBtn.focus(); });
 
@@ -527,6 +544,15 @@ async function setup() {
   savedGames = loadSavedGames();
   playerName = storageGet(NAME_KEY) || "Player 1";
   ui.playerName.value = playerName;
+  // Enter accepts the name and hands the keyboard back to the board, so a game
+  // can be started and played without touching the mouse.
+  ui.playerName.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      ui.playerName.blur();
+      document.getElementById("board").focus({ preventScroll: true });
+    }
+  });
   ui.playerName.addEventListener("change", () => {
     playerName = ui.playerName.value.trim().slice(0, 24) || "Player 1";
     ui.playerName.value = playerName;
@@ -590,7 +616,7 @@ function keyPressed() {
   }
   if (key === "b" || key === "B") { doMove("hold"); return false; }
   if (key === "u" || key === "U") { doMove("undo"); return false; }
-  if (key === "n" || key === "N") { newGame(); announce("New game."); redraw(); return false; }
+  if (key === "n" || key === "N") { startNewGame(); return false; }
   if (key === "r" || key === "R") { ui.rulesDialog.showModal(); return false; }
   if (key === "c" || key === "C") { openScores(); return false; }
   return true;

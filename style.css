@@ -117,6 +117,18 @@ dd { margin: 0 0 0 1rem; }
   button { padding: .5rem .6rem; font-size: .9rem; }
 }
 
+.setup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem .75rem;
+  width: 100%;
+  max-width: 900px;
+}
+.setup label { font-weight: 500; }
+.setup input { flex: 0 1 14rem; }
+.setup .small-note { flex: 1 1 18rem; margin: 0; }
+
 /* ---------------------------------------------------------- the scoreboard */
 
 dialog.wide { max-width: 56rem; }

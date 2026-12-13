@@ -9,7 +9,7 @@ A p5.js port of the MakeCode Arcade version built for CS101.
 
 | | |
 |---|---|
-| p5.js | **2.4.0**, in `libraries/` — the page needs no network |
+| p5.js | **2.4.0**, in `libraries/` — the game needs no network (see the p5 note below) |
 | Theme | dark, on a green felt field |
 | Layout | responsive: one canvas, three tiers, phone through desktop |
 | Input | keyboard, mouse and touch |
@@ -167,10 +167,13 @@ npm run test:page  # drives the real page in headless Chromium
 number, so the 1.x habit of `keyCode === UP_ARROW` is never true and the
 keyboard silently does nothing. Compare against `key`.
 
-**p5 phones home unless you stop it.** p5 2.x fetches its friendly-error
-translation strings from a CDN at startup. Harmless, but it means the page is not
-actually offline-clean until you set `p5.disableFriendlyErrors = true`, which
-this sketch does on its first line.
+**p5 phones home, and you cannot stop it from the sketch.** p5 2.4.0 fetches its
+translation strings while the library loads, before a line of sketch code runs,
+so `p5.disableFriendlyErrors = true` does not prevent it. It tries
+`./<navigator.language>.json` beside the page first and only then a CDN, so with
+no network it fails once and the page carries on. Everything the game needs is
+local; that one optional request is p5's, not ours. Shipping an `en-US.json`
+next to `index.html` would silence it for most browsers.
 
 **A dark theme needs a different palette, not a darker one.** The course's
 stepped Hue stack colours are tuned for dark marks on a cream page; on a dark

@@ -21,6 +21,13 @@
   Any 21 repairs every broken lane at once.
 </p>
 
+<div class="setup">
+  <label for="player-name">Player name</label>
+  <input id="player-name" type="text" maxlength="24" autocomplete="nickname" spellcheck="false"
+         enterkeyhint="done" aria-describedby="player-name-help">
+  <p class="small-note" id="player-name-help">Finished games are saved under this name in this browser. Enter returns you to the board.</p>
+</div>
+
 <main id="board" tabindex="0"
       aria-label="Game board. Up and down arrows choose a lane and Enter plays your card into it, or press 1 to 4 to play straight into that lane.">
 </main>
@@ -71,11 +78,6 @@
     <h2 id="scores-title">Scoreboard</h2>
     <button id="scores-close" type="button">Close</button>
   </div>
-
-  <p class="field">
-    <label for="player-name">Player name</label>
-    <input id="player-name" type="text" maxlength="24" autocomplete="nickname" spellcheck="false">
-  </p>
 
   <p id="player-summary"></p>
 

@@ -204,18 +204,40 @@ const server = http.createServer((req, res) => {
   ok('playing from the board actually places cards', /total \d+/.test(await read()));
   await page.screenshot({ path: path.join(__dirname, 'blitz-p5.png'), fullPage: true });
 
-  // --- the scoreboard ---
+  // --- a new game asks who is playing, the way Worder does ---
+  const active = () => page.evaluate(() => document.activeElement && document.activeElement.id);
   await page.locator('#btn-new').click();
+  ok('New game puts the cursor in the name field', await active() === 'player-name');
+  ok('and selects what is there, ready to overtype', await page.evaluate(() => {
+    const i = document.getElementById('player-name');
+    return i.selectionStart === 0 && i.selectionEnd === i.value.length;
+  }));
+
+  const beforeName = await read();
+  await page.keyboard.type('Test Player 3');
+  ok('digits typed into the name field type, they do not play a card', (await read()) === beforeName);
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Backspace');
+  await page.keyboard.press('Enter');
+  ok('Enter hands the keyboard back to the board', await active() === 'board');
+  ok('the name was kept', await page.locator('#player-name').inputValue() === 'Test Player');
+  await page.keyboard.press('1');
+  ok('and the board plays straight away', (await read()) !== beforeName);
+
+  await page.keyboard.press('n');
+  ok('N asks for the name too', await active() === 'player-name');
+  await page.keyboard.press('Enter');
+
+  // --- the scoreboard ---
   await page.locator('#btn-scores').click();
   ok('the scoreboard opens', await page.locator('#scores-dialog').evaluate(d => d.open));
   ok('it starts empty', /No games saved yet/.test(await page.locator('#score-table').textContent()));
   ok('Save is disabled with nothing to save', await page.locator('#export-scores').isDisabled());
   ok('Clear is hidden with nothing to clear', await page.locator('#clear-scores').isHidden());
-  await page.locator('#player-name').fill('Test Player');
-  await page.locator('#player-name').blur();
+  ok('the summary already knows the name',
+     /Test Player/.test(await page.locator('#player-summary').textContent()));
   await page.locator('#scores-close').click();
-  ok('focus returns to the Scoreboard button',
-     await page.evaluate(() => document.activeElement && document.activeElement.id) === 'btn-scores');
+  ok('focus returns to the Scoreboard button', await active() === 'btn-scores');
 
   // play one game right through
   await page.locator('#board').focus();
