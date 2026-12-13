@@ -45,6 +45,7 @@ Ten scores fill the 21 meter and earn a bonus deck plus another undo.
 |---|---|
 | Up / Down, or W / S | choose a lane |
 | Enter or Space | play the card in your hand into it |
+| 1 – 4 | play straight into that lane |
 | B | swap that card with the HOLD slot |
 | U | take back your last move |
 | R / N | rules / new game |

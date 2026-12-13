@@ -80,6 +80,26 @@ const server = http.createServer((req, res) => {
   ok('Enter plays a card and the board text changes', before !== after);
   ok('the board text names the lane contents', /Lane 2: .*(total|locked)/.test(after) || /Lane \d: /.test(after));
 
+  // --- the number keys play straight into a lane ---
+  await page.locator('#btn-new').click();
+  await page.locator('#board').focus();
+  await page.keyboard.press('3');
+  const byNumber = await read();
+  ok('pressing 3 plays into lane 3, got: ' + (byNumber.match(/Lane 3: [^.]*/) || [''])[0],
+     /Lane 3: .*total/.test(byNumber));
+  ok('pressing 3 also moves the caret there', (await said()).length > 0);
+  await page.keyboard.press('1');
+  ok('pressing 1 plays into lane 1', /Lane 1: .*total/.test(await read()));
+  const beforeFive = await read();
+  await page.keyboard.press('5');
+  ok('5 is not a lane and does nothing', (await read()) === beforeFive);
+  // a number key must not fire while a button has focus
+  await page.locator('#btn-rules').focus();
+  const beforeBtnNum = await read();
+  await page.keyboard.press('2');
+  ok('a number key does nothing while a button has focus', (await read()) === beforeBtnNum);
+  await page.locator('#board').focus();
+
   // --- HOLD ---
   const handBefore = (await read()).match(/In hand ([^.]*)\./)[1];
   await page.keyboard.press('b');

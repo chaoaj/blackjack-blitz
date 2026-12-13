@@ -420,6 +420,12 @@ function keyPressed() {
   if (key === UP_ARROW || key === "w" || key === "W") { moveCursor(-1); return false; }
   if (key === DOWN_ARROW || key === "s" || key === "S") { moveCursor(1); return false; }
   if (key === ENTER || key === " ") { doMove("play"); return false; }
+  // 1 to 4 play straight into that lane, no need to walk the cursor there
+  if (key >= "1" && key <= "4") {
+    if (playing) cursor = Number(key) - 1;
+    doMove("play");
+    return false;
+  }
   if (key === "b" || key === "B") { doMove("hold"); return false; }
   if (key === "u" || key === "U") { doMove("undo"); return false; }
   if (key === "n" || key === "N") { newGame(); announce("New game."); redraw(); return false; }
